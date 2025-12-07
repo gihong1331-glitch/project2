@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Life Tutor – Standalone Demo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      .app {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 32px 16px 64px;
+      }
+      .app-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 24px;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .logo-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #4f46e5, #8b5cf6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        font-weight: 600;
+      }
+      .tabs {
+        display: flex;
+        gap: 12px;
+        font-size: 14px;
+      }
+      .tab-btn {
+        border: none;
+        background: none;
+        padding: 4px 8px;
+        border-radius: 999px;
+        cursor: pointer;
+        color: #6b7280;
+      }
+      .tab-btn.active {
+        background: #e0e7ff;
+        color: #4f46e5;
+        font-weight: 600;
+      }
+      .card {
+        border-radius: 18px;
+        border: 1px solid #e5e7eb;
+        background: #fff;
+        padding: 20px 22px;
+        margin-bottom: 16px;
+      }
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+      .card-title {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .refresh-btn {
+        border-radius: 999px;
+        border: 1px solid #c7d2fe;
+        background: #e0e7ff;
+        padding: 4px 8px;
+        font-size: 12px;
+        color: #4f46e5;
+        cursor: pointer;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 80px 1fr;
+        font-size: 13px;
+        padding: 6px 0;
+        border-top: 1px solid #e5e7eb;
+      }
+      .row-label {
+        color: #9ca3af;
+      }
+      .row-value-muted {
+        color: #9ca3af;
+      }
+      .status {
+        margin-top: 8px;
+        font-size: 12px;
+      }
+      .status.error {
+        color: #dc2626;
+      }
+      .status.ok {
+        color: #16a34a;
+      }
+      .profile-input {
+        width: 100%;
+        max-width: 400px;
+        padding: 8px 10px;
+        margin: 8px 0;
+        border-radius: 8px;
+        border: 1px solid #d1d5db;
+      }
+      .primary-btn {
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: none;
+        background: #4f46e5;
+        color: #fff;
+        cursor: pointer;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="app"></div>
+
+    <script>
+      // ---- getGeminiClient: 단일 인스턴스(싱글톤) + 목 구현 ----
+      const GEMINI_STORAGE_KEY = 'GEMINI_API_KEY';
+      let geminiClientPromise = null;
+
+      function getStoredGeminiApiKey() {
+        try {
+          const raw = localStorage.getItem(GEMINI_STORAGE_KEY);
+          if (!raw) return '';
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.apiKey === 'string') {
+            return parsed.apiKey;
+          }
+          return '';
+        } catch {
+          return '';
+        }
+      }
+
+      function setGeminiApiKey(key) {
+        const payload = { apiKey: key };
+        localStorage.setItem(GEMINI_STORAGE_KEY, JSON.stringify(payload));
+        geminiClientPromise = null;
+      }
+
+      function createClientFromStoredKey() {
+        return new Promise((resolve, reject) => {
+          try {
+            const apiKey = (getStoredGeminiApiKey() || '').trim();
+            if (!apiKey) {
+              const error = new Error(
+                'API 키 미등록 오류: Gemini API 키가 등록되어 있지 않습니다. Profile 페이지에서 키를 저장해 주세요.',
+              );
+              console.error(
+                '[Gemini] API 키 미등록 오류 - localStorage 에서 키를 찾을 수 없음',
+              );
+              return reject(error);
+            }
+
+            const client = {
+              apiKey,
+              async call(prompt) {
+                try {
+                  if (prompt.includes('Word of Today')) {
+                    return JSON.stringify({
+                      word: 'ineffable',
+                      partOfSpeech: 'adjective',
+                      meaningKo:
+                        '말로 표현할 수 없을 만큼 엄청난, 형언할 수 없는',
+                      exampleEn:
+                        'The beauty of the sunset over the mountains was ineffable.',
+                      exampleKo:
+                        '산 위로 떨어지는 석양의 아름다움은 말로 표현할 수 없었다.',
+                      note: '보통 감정이나 경험이 너무 커서 말로 다 담기기 어려울 때 쓰는 고급 단어입니다.',
+                    });
+                  }
+                  if (prompt.includes('Grammar Point')) {
+                    return JSON.stringify({
+                      title: 'Third Conditional',
+                      descriptionKo:
+                        '과거에 일어나지 않은 일에 대한 가정과 그 결과를 말할 때 if + had p.p., would have p.p. 구조를 사용합니다.',
+                      exampleEn:
+                        'If I had studied harder, I would have passed the exam.',
+                      exampleKo:
+                        '내가 더 열심히 공부했더라면 시험에 합격했을 거야.',
+                      level: 'B2',
+                    });
+                  }
+                  return JSON.stringify({ message: 'Mock Gemini response' });
+                } catch (err) {
+                  console.error('[Gemini] client.call() 중 예외 발생:', err);
+                  throw err;
+                }
+              },
+            };
+
+            resolve(client);
+          } catch (err) {
+            console.error('[Gemini] 클라이언트 생성 실패:', err);
+            reject(err);
+          }
+        });
+      }
+
+      function getGeminiClient() {
+        if (!geminiClientPromise) {
+          geminiClientPromise = createClientFromStoredKey().catch((err) => {
+            geminiClientPromise = null;
+            throw err;
+          });
+        }
+        return geminiClientPromise;
+      }
+
+      // ---- Lesson용 더미 생성 함수 ----
+      async function generateWordOfTheDay() {
+        // API를 실제로 호출하지 않고, 항상 더미 데이터 반환
+        return {
+          word: 'ineffable',
+          partOfSpeech: 'adjective',
+          meaningKo: '말로 표현할 수 없을 만큼 엄청난, 형언할 수 없는',
+          exampleEn:
+            'The beauty of the sunset over the mountains was ineffable.',
+          exampleKo: '산 위로 떨어지는 석양의 아름다움은 말로 표현할 수 없었다.',
+          note: '보통 감정이나 경험이 너무 커서 말로 다 담기기 어려울 때 쓰는 고급 단어입니다.',
+        };
+      }
+
+      async function generateGrammarPoint() {
+        // API를 실제로 호출하지 않고, 항상 더미 데이터 반환
+        return {
+          title: 'Third Conditional',
+          descriptionKo:
+            '과거에 일어나지 않은 일에 대한 가정과 그 결과를 말할 때 if + had p.p., would have p.p. 구조를 사용합니다.',
+          exampleEn: 'If I had studied harder, I would have passed the exam.',
+          exampleKo: '내가 더 열심히 공부했더라면 시험에 합격했을 거야.',
+          level: 'B2',
+        };
+      }
+
+      // ---- 간단한 상태 관리 유틸 ----
+      function createState(initial) {
+        let value = initial;
+        const listeners = new Set();
+        return {
+          get() {
+            return value;
+          },
+          set(next) {
+            value = typeof next === 'function' ? next(value) : next;
+            listeners.forEach((fn) => fn(value));
+          },
+          subscribe(fn) {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+          },
+        };
+      }
+
+      // ---- App 컴포넌트 (단일 페이지 탭 구조) ----
+      function App(root) {
+        const tabState = createState('lesson'); // home/lesson/profile 중 선택
+        const wordState = createState(null);
+        const grammarState = createState(null);
+        const statusState = createState('');
+        const statusTypeState = createState(''); // 'ok' | 'error' | ''
+
+        function render() {
+          const tab = tabState.get();
+          const word = wordState.get();
+          const grammar = grammarState.get();
+          const status = statusState.get();
+          const statusType = statusTypeState.get();
+
+          root.innerHTML = '';
+
+          const header = document.createElement('div');
+          header.className = 'app-header';
+          header.innerHTML = `
+            <div class="logo">
+              <div class="logo-icon">LT</div>
+              <div>
+                <div style="font-weight:600;">Life Tutor</div>
+                <div style="font-size:11px;color:#9ca3af;">Standalone Demo</div>
+              </div>
+            </div>
+            <div class="tabs">
+              <button class="tab-btn ${tab === 'home' ? 'active' : ''}" data-tab="home">Home</button>
+              <button class="tab-btn ${tab === 'lesson' ? 'active' : ''}" data-tab="lesson">Lesson</button>
+              <button class="tab-btn ${tab === 'profile' ? 'active' : ''}" data-tab="profile">Profile</button>
+            </div>
+          `;
+          root.appendChild(header);
+
+          const main = document.createElement('div');
+
+          if (tab === 'home') {
+            const p = document.createElement('p');
+            p.textContent =
+              '이 페이지는 React/Vite 코드와 별개로, 순수 HTML/JS로 만든 데모입니다.';
+            main.appendChild(p);
+          }
+
+          if (tab === 'lesson') {
+            const title = document.createElement('h1');
+            title.textContent = "Today's Essential English";
+            title.style.marginBottom = '16px';
+            main.appendChild(title);
+
+            // Word card
+            const wordCard = document.createElement('section');
+            wordCard.className = 'card';
+            wordCard.innerHTML = `
+              <div class="card-header">
+                <div class="card-title">Word of Today</div>
+                <button class="refresh-btn" data-action="refresh-word">⟳ 새로고침</button>
+              </div>
+              <div class="row">
+                <div class="row-label">단어</div>
+                <div>${
+                  word
+                    ? word.word + ' (' + word.partOfSpeech + ')'
+                    : '아직 단어가 없습니다'
+                }</div>
+              </div>
+              <div class="row">
+                <div class="row-label">뜻</div>
+                <div>${word ? word.meaningKo : '-'}</div>
+              </div>
+              <div class="row">
+                <div class="row-label">예문</div>
+                <div>${
+                  word
+                    ? word.exampleEn + ' / ' + word.exampleKo
+                    : '<span class="row-value-muted">-</span>'
+                }</div>
+              </div>
+            `;
+            main.appendChild(wordCard);
+
+            // Grammar card
+            const gramCard = document.createElement('section');
+            gramCard.className = 'card';
+            gramCard.innerHTML = `
+              <div class="card-header">
+                <div class="card-title" style="color:#16a34a;">Grammar Point</div>
+                <button class="refresh-btn" data-action="refresh-grammar">⟳ 새로고침</button>
+              </div>
+              <div class="row">
+                <div class="row-label">포인트</div>
+                <div>${grammar ? grammar.title : '아직 문법 포인트가 없습니다'}</div>
+              </div>
+              <div class="row">
+                <div class="row-label">설명</div>
+                <div>${grammar ? grammar.descriptionKo : '-'}</div>
+              </div>
+              <div class="row">
+                <div class="row-label">예문</div>
+                <div>${
+                  grammar
+                    ? grammar.exampleEn + ' / ' + grammar.exampleKo
+                    : '<span class="row-value-muted">-</span>'
+                }</div>
+              </div>
+            `;
+            main.appendChild(gramCard);
+          }
+
+          if (tab === 'profile') {
+            const h = document.createElement('h1');
+            h.textContent = 'Profile';
+            h.style.marginBottom = '12px';
+            main.appendChild(h);
+
+            const p = document.createElement('p');
+            p.textContent =
+              '여기에서 Gemini API 키를 입력하면 getGeminiClient()가 키를 인식할 수 있습니다.';
+            p.style.fontSize = '14px';
+            p.style.color = '#6b7280';
+            p.style.marginBottom = '6px';
+            main.appendChild(p);
+
+            const input = document.createElement('input');
+            input.className = 'profile-input';
+            input.type = 'password';
+            input.placeholder = '예: AIz... 로 시작하는 테스트용 키';
+            input.value = getStoredGeminiApiKey() || '';
+            main.appendChild(input);
+
+            const btn = document.createElement('button');
+            btn.className = 'primary-btn';
+            btn.textContent = 'API 키 저장';
+            btn.addEventListener('click', () => {
+              const v = input.value.trim();
+              if (!v) {
+                statusState.set('API 키를 입력해주세요.');
+                statusTypeState.set('error');
+                return;
+              }
+              setGeminiApiKey(v);
+              statusState.set('API 키가 저장되었습니다.');
+              statusTypeState.set('ok');
+            });
+            main.appendChild(btn);
+          }
+
+          if (status) {
+            const div = document.createElement('div');
+            div.className =
+              'status ' + (statusType === 'error' ? 'error' : 'ok');
+            div.textContent = status;
+            main.appendChild(div);
+          }
+
+          root.appendChild(main);
+
+          // 탭 버튼 이벤트
+          header.querySelectorAll('.tab-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const t = btn.getAttribute('data-tab');
+              tabState.set(t);
+              statusState.set('');
+              statusTypeState.set('');
+            });
+          });
+
+          // Lesson 버튼 이벤트
+          main
+            .querySelectorAll('button[data-action="refresh-word"]')
+            .forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                try {
+                  const w = await generateWordOfTheDay();
+                  wordState.set(w);
+                  statusState.set('');
+                  statusTypeState.set('');
+                } catch (err) {
+                  console.error(err);
+                  statusState.set(
+                    'Word of Today를 가져오는 중 문제가 발생했습니다.',
+                  );
+                  statusTypeState.set('error');
+                }
+              });
+            });
+          main
+            .querySelectorAll('button[data-action="refresh-grammar"]')
+            .forEach((btn) => {
+              btn.addEventListener('click', async () => {
+                try {
+                  const g = await generateGrammarPoint();
+                  grammarState.set(g);
+                  statusState.set('');
+                  statusTypeState.set('');
+                } catch (err) {
+                  console.error(err);
+                  statusState.set(
+                    'Grammar Point를 가져오는 중 문제가 발생했습니다.',
+                  );
+                  statusTypeState.set('error');
+                }
+              });
+            });
+        }
+
+        // 상태 변경 시마다 다시 렌더링
+        [tabState, wordState, grammarState, statusState, statusTypeState].forEach(
+          (st) => st.subscribe(render),
+        );
+
+        // 초기 렌더 및 기본 더미 데이터 로드
+        render();
+        (async () => {
+          try {
+            const w = await generateWordOfTheDay();
+            const g = await generateGrammarPoint();
+            wordState.set(w);
+            grammarState.set(g);
+          } catch (err) {
+            console.error(err);
+          }
+        })();
+      }
+
+      // 앱 부트스트랩
+      (function bootstrap() {
+        const root = document.getElementById('root');
+        if (!root) return;
+        App(root);
+      })();
+    </script>
+  </body>
+</html>
+
+
